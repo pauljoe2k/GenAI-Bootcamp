@@ -1,76 +1,73 @@
+# ClearMail AI
 
-# ClearMail – AI Email Rewriter
+ClearMail AI (formerly ClearMail) is an intelligent, context-aware email rewriting assistant engineered to elevate professional communication. It ensures that every email you send matches your desired tone, fits your exact context, and achieves maximum clarity.
 
-## Problem Statement
-Writing clear and professional emails is difficult for many people, especially students, job seekers, and non-native English speakers. Emails often sound unprofessional, overly casual, or unclear, causing confusion and missed opportunities.  
+## 🚀 Features
 
-ClearMail addresses this by using AI to instantly rewrite emails in a clear, polite, and grammatically correct tone.
+- **9 Professional Tones:** Choose from a wide range of strict rewriting tones, including *Formal*, *Diplomatic*, *Persuasive*, *Assertive*, and more.
+- **Context Injection:** Supply your personal role and the recipient's context (e.g., "Angel Investor", "Angry Customer") so the AI calibrates the exact vocabulary needed.
+- **Real-Time Streaming:** The backend streams the rewritten text token-by-token directly to your screen, removing the anxiety of staring at loading spinners.
+- **AI Scorecard & Metrics:** Evaluates your rewrite across 5 different axes—Clarity, Politeness, Persuasiveness, Actionability, and Professionalism.
+- **Intent Detection & Subject Lines:** Automatically classifies the core intent of your email and instantly generates 3 custom-crafted subject lines to maximize open rates.
+- **History & Analytics Dashboard:** Locally stores your rewrite history and aggregates statistics so you can track how your communication improves over time.
+- **Google Chrome Web Extension Setup:** Comes pre-configured via `@crxjs/vite-plugin` to instantly export and run natively as a Manifest V3 Chrome Extension alongside your inbox.
 
-## Goal
-Create a lightweight web app that helps users write better emails using an AI model capable of understanding tone, clarity, and structure.
+## 🏗️ Architecture
 
-## How It Works
-1. **User Input**: User types or pastes email text and selects a tone (Formal, Polite, Friendly).  
-2. **API Request**: Frontend sends the text and tone to the backend API.  
-3. **AI Processing**: Node.js backend forwards the request to OpenAI GPT model for rewriting.  
-4. **Response Display**: Backend returns the rewritten text and frontend displays it to the user.
+ClearMail AI utilizes a custom **Dual-Prompt Pipeline** architecture:
+1. **Request 1 (Streaming):** Bypasses strict JSON overhead to stream rewriting token-by-token using continuous chunked HTTP delivery.
+2. **Request 2 (Analysis):** Executes a concurrent LLM call enforcing rigid JSON syntax to extract scoring logic and intent data. The moment streaming finishes, the AI insights seamlessly populate on the Dashboard.
 
-### System Workflow
-```
-User (Browser)
-     ↓
-React Frontend
-     ↓
-Node.js Backend (Express)
-     ↓
-OpenAI GPT API
-     ↓
-Rewritten Email → Frontend → User
-```
+## 💻 Tech Stack
 
-## Tech Stack
-| Layer       | Technology          | Purpose                                      |
-|------------|-------------------|----------------------------------------------|
-| Frontend   | React (Vite)       | User interface, input form, result display  |
-| Styling    | Tailwind CSS       | Clean and responsive UI                     |
-| Backend    | Node.js + Express  | API handling and communication with AI      |
-| AI Model   | OpenAI GPT-3.5-Turbo | Rewriting and tone adjustment              |
-| HTTP Client| Axios              | Making API calls from backend               |
-| Environment| dotenv             | Handling API keys securely                  |
-| CORS       | Express-CORS       | Enables frontend-backend communication      |
+- **Frontend:** React 18, Vite, Tailwind CSS, CRXJS (Chrome Extension packaging).
+- **Backend:** Node.js, Express.js.
+- **AI Integration:** Google Gemini 1.5 Flash (Primary) / OpenAI GPT-4o-mini (Fallback).
 
+## 🛠️ Getting Started
 
-## Example Usage
-**Input:**  
-```
-hey, can u send me the report? also we need to discuss tomorrow’s meeting.
-```
-**Tone:** Formal  
+### Prerequisites
+- Node.js (v18+ recommended)
+- A Gemini API Key or OpenAI API Key
 
-**Output:**  
-```
-Hi, could you please send me the report? Also, let’s schedule a time to discuss tomorrow’s meeting.  
-Thank you.
-```
+### Running Locally
 
-## Real-World Impact
-- Helps non-native speakers write professional emails  
-- Saves time by avoiding manual proofreading  
-- Useful for students, freelancers, and professionals  
-- Can be extended for cover letters, LinkedIn messages, and customer support responses
+1. **Configure Environment Variables:**
+   Navigate into the `Backend/` directory and create a `.env` file:
+   ```env
+   GEMINI_API_KEY=your_gemini_key_here
+   OPENAI_API_KEY=your_openai_key_here
+   PORT=5175
+   ```
 
-## Future Enhancements
-- Add grammar feedback highlights  
-- Support for multiple languages  
-- Store user rewrite history  
-- Add voice-to-email input
+2. **Start the Backend Server:**
+   ```bash
+   cd Backend
+   npm install
+   node index.js
+   ```
 
-## Built With
-- JavaScript (ES6)  
-- React + Vite  
-- Node.js + Express  
-- OpenAI API
+3. **Start the Frontend Client:**
+   Open a new terminal window:
+   ```bash
+   cd Frontend
+   npm install
+   npm run dev
+   ```
+   *Your app will launch locally on `http://localhost:5173`. If testing without a backend, click on "Settings" in the app portal and enable "Demo Mode".*
 
-## Summary
-ClearMail bridges the communication gap by turning rough, unclear text into polished, professional emails using modern web technologies and generative AI.
+### Building the Chrome Extension
 
+1. **Navigate to the Frontend directory:**
+   ```bash
+   cd Frontend
+   ```
+2. **Build the extension:**
+   ```bash
+   npm run build
+   ```
+3. **Load into Chrome:**
+   - Open Chrome and navigate to `chrome://extensions/`.
+   - Enable **Developer Mode** in the top right.
+   - Click **Load unpacked** and select the resulting `/Frontend/dist` directory.
+   - Simply configure your backend URL in the extension's Settings modal, and ClearMail AI is now installed alongside you workflow!
