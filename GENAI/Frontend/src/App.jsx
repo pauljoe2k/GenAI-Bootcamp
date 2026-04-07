@@ -9,7 +9,7 @@ function App() {
   
   const [output, setOutput] = useState("")
   const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState("")
+  const [error, setError] =  useState("")
   
   // Settings & Context
   const [showSettings, setShowSettings] = useState(false)
