@@ -8,7 +8,7 @@ function App() {
   const [recipient, setRecipient] = useState("")
   
   const [output, setOutput] = useState("")
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, setIsLoading] =  useState(false)
   const [error, setError] =  useState("")
   
   // Settings & Context
