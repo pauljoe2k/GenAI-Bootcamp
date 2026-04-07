@@ -1,37 +1,48 @@
 import { useEffect, useMemo, useState } from 'react'
 
+const TONES = ["Formal", "Polite", "Friendly", "Assertive", "Apologetic", "Persuasive", "Empathetic", "Concise", "Diplomatic"]
+
 function App() {
   const [emailText, setEmailText] = useState("")
   const [tone, setTone] = useState("Formal")
+  const [recipient, setRecipient] = useState("")
+  
   const [output, setOutput] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState("")
+  
+  // Settings & Context
   const [showSettings, setShowSettings] = useState(false)
   const [apiBase, setApiBase] = useState("")
   const [demoMode, setDemoMode] = useState(false)
-  const [palette, setPalette] = useState("Dark") // Honeydew | Dark
-  const [activeTab, setActiveTab] = useState("Rewriter") // Dashboard | History | Rewriter
+  const [role, setRole] = useState("")
+  const [industry, setIndustry] = useState("")
+  const [palette, setPalette] = useState("Dark")
+  const [activeTab, setActiveTab] = useState("Rewriter")
   const [showProfile, setShowProfile] = useState(false) 
 
-  const tones = useMemo(() => ["Formal", "Polite", "Friendly"], [])
+  // AI Analysis Results
+  const [scores, setScores] = useState(null)
+  const [intent, setIntent] = useState("")
+  const [subjects, setSubjects] = useState([])
 
   useEffect(() => {
-    const saved = localStorage.getItem("clearmail_api_base") || ""
-    setApiBase(saved)
-    const savedDemo = localStorage.getItem("clearmail_demo_mode") === "true"
-    setDemoMode(savedDemo)
+    setApiBase(localStorage.getItem("clearmail_api_base") || "")
+    setDemoMode(localStorage.getItem("clearmail_demo_mode") === "true")
+    setRole(localStorage.getItem("clearmail_role") || "")
+    setIndustry(localStorage.getItem("clearmail_industry") || "")
   }, [])
+  
   useEffect(() => {
     localStorage.setItem("clearmail_api_base", apiBase || "")
-  }, [apiBase])
-  useEffect(() => {
     localStorage.setItem("clearmail_demo_mode", demoMode ? "true" : "false")
-  }, [demoMode])
-  // Fixed brand palette and logo (chosen for clarity and vibrance)
+    localStorage.setItem("clearmail_role", role || "")
+    localStorage.setItem("clearmail_industry", industry || "")
+  }, [apiBase, demoMode, role, industry])
+
   function getStyles(mode) {
     if (mode === "Dark") {
       return {
-        // blobs (cyan + lavender highlights)
         from: "from-[#38BDF8]/20", via: "via-[#A78BFA]/18", to: "to-[#38BDF8]/10",
         ring: "focus:ring-[#38BDF8]",
         ringStrong: "focus:ring-[#38BDF8]",
@@ -49,19 +60,14 @@ function App() {
           active: "text-white border-[#38BDF8]",
           inactive: "text-white/80 hover:text-white",
           avatarBg: "bg-[#38BDF8]",
-          select: "bg-[#1E293B] text-slate-100 border border-slate-600 focus:outline-none focus:ring-1 focus:ring-[#38BDF8]",
+          select: "bg-[#1E293B] text-slate-100 border border-slate-600 focus:outline-none",
           underline: "bg-[#38BDF8]",
         }
       }
     }
-  
     if (mode === "SoftTech") {
       return {
-        // brighter background blobs
-        from: "from-[#FFD6F0]/80",
-        via: "via-[#F1E6FF]/75",
-        to: "to-[#AAFFFF]/80",
-        // focus and accent colors
+        from: "from-[#FFD6F0]/80", via: "via-[#F1E6FF]/75", to: "to-[#AAFFFF]/80",
         ring: "focus:ring-[#EC4899]",
         ringStrong: "focus:ring-[#8B5CF6]",
         button: "from-[#EC4899] to-[#8B5CF6]",
@@ -83,11 +89,6 @@ function App() {
         }
       }
     }
-    
-    
-    
-  
-    // 🍈 Honeydew + Orchid + MediumSlateBlue
     return {
       from: "from-[#66CDAA]/25", via: "via-[#DA70D6]/20", to: "to-[#66CDAA]/15",
       ring: "focus:ring-[#7B68EE]",
@@ -112,40 +113,7 @@ function App() {
     }
   }
   
-  
   const t = getStyles(palette)
-
-  function Logo({ className }) {
-    // Feather pen logo to emphasize writing/rewriting
-    return (
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" className={className}>
-        <path d="M20 4c-6 0-10 4-10 10v6l4-4c6 0 10-4 10-10" strokeWidth="1.6" />
-      </svg>
-    )
-  }
-
-  function localRewrite(input, chosenTone) {
-    const text = String(input || "").trim()
-    if (!text) return ""
-    const tonePrefix = {
-      Formal: "Subject: \n\n",
-      Polite: "Hi,\n\n",
-      Friendly: "Hey,\n\n",
-    }[chosenTone] || ""
-    // Simple cleanup: collapse spaces, capitalize sentences
-    const cleaned = text
-      .replace(/\s+/g, " ")
-      .replace(/\s*([,.!?])\s*/g, "$1 ")
-      .trim()
-      .replace(/(^\w|[.!?]\s+\w)/g, (m) => m.toUpperCase())
-    // Add a courteous closing based on tone
-    const closing = {
-      Formal: "\n\nKind regards,\n[Your Name]",
-      Polite: "\n\nThanks in advance!\n[Your Name]",
-      Friendly: "\n\nCheers,\n[Your Name]",
-    }[chosenTone] || ""
-    return `${tonePrefix}${cleaned}${closing}`
-  }
 
   function saveHistoryRecord(params) {
     try {
@@ -155,6 +123,7 @@ function App() {
         tone: params.tone,
         input: params.input,
         output: params.output,
+        scores: params.scores || null
       }
       const prev = JSON.parse(localStorage.getItem("clearmail_history") || "[]")
       localStorage.setItem("clearmail_history", JSON.stringify([item, ...prev].slice(0, 50)))
@@ -166,29 +135,96 @@ function App() {
     setIsLoading(true)
     setError("")
     setOutput("")
+    setScores(null)
+    setIntent("")
+    setSubjects([])
+
     try {
       if (demoMode || !(apiBase || "").trim()) {
-        // Frontend-only demo mode
-        const rewritten = localRewrite(emailText, tone)
-        setOutput(rewritten)
-        saveHistoryRecord({ tone, input: emailText, output: rewritten })
-      } else {
-        const base = (apiBase || "").replace(/\/$/, "")
-        const url = `${base}/api/rewrite`
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: emailText, tone })
-        })
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}))
-          throw new Error(data?.error || `Request failed: ${res.status}`)
+        const text = String(emailText || "").trim()
+        const rewritten = `[${tone}] ${text}`
+        for (let w of rewritten.split(" ")) {
+            setOutput(prev => prev + w + " ")
+            await new Promise(r => setTimeout(r, 50))
         }
-        const data = await res.json()
-        const rewritten = data?.rewritten || ""
-        setOutput(rewritten)
-        saveHistoryRecord({ tone, input: emailText, output: rewritten })
+        setScores({ clarity: 10, politeness: 8, persuasiveness: 9, actionability: 7, professionalism: 9 })
+        setIntent("mock_intent")
+        setSubjects(["Mock Subject 1", "Mock Subject 2"])
+        saveHistoryRecord({ tone, input: emailText, output: rewritten, scores: { clarity: 10, politeness: 8, persuasiveness: 9, actionability: 7, professionalism: 9 } })
+        setIsLoading(false)
+        return
       }
+
+      const base = (apiBase || "").replace(/\/$/, "")
+      
+      const payload = {
+        text: emailText,
+        tone: tone,
+        recipient_context: recipient,
+        user_role: role,
+        job_description: industry
+      }
+
+      // Parralel Pipeline Request 2: JSON Analysis
+      const analysisPromise = fetch(`${base}/api/rewrite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      }).then(res => res.json()).catch(() => null)
+
+      // Request 1: Streaming Process
+      const streamRes = await fetch(`${base}/api/stream-rewrite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      })
+
+      if (!streamRes.ok) {
+        throw new Error(`Streaming failed: ${streamRes.status}`)
+      }
+
+      const reader = streamRes.body.getReader()
+      const decoder = new TextDecoder()
+      let done = false
+      let fullText = ""
+      let partial = ""
+
+      while (!done) {
+        const { value, done: readerDone } = await reader.read()
+        done = readerDone
+        if (value) {
+          partial += decoder.decode(value, { stream: true })
+          const lines = partial.split('\\n')
+          partial = lines.pop()
+          for (const line of lines) {
+            if (line.startsWith('data: ') && !line.includes('[DONE]')) {
+              try {
+                const parsed = JSON.parse(line.slice(6))
+                let delta = ""
+                if (parsed.mock) delta = parsed.mock
+                else if (parsed.choices?.[0]?.delta?.content) delta = parsed.choices[0].delta.content
+                else if (parsed.candidates?.[0]?.content?.parts?.[0]?.text) delta = parsed.candidates[0].content.parts[0].text
+                
+                fullText += delta
+                setOutput(fullText)
+              } catch(e) {}
+            }
+          }
+        }
+      }
+
+      // Sync and wait for JSON Analysis if it's not done yet natively
+      const analysisData = await analysisPromise
+      if (analysisData && !analysisData.error) {
+        setScores(analysisData.scores)
+        setIntent(analysisData.detected_intent)
+        setSubjects(analysisData.subject_lines || [])
+        fullText = analysisData.rewritten_email || fullText
+        setOutput(fullText) // lock exactly to semantic output
+      }
+
+      saveHistoryRecord({ tone, input: emailText, output: fullText, scores: analysisData?.scores })
+
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong")
     } finally {
@@ -196,57 +232,49 @@ function App() {
     }
   }
 
-  const isDisabled = useMemo(() => isLoading || emailText.trim().length === 0, [isLoading, emailText])
+  const isDisabled = isLoading || emailText.trim().length === 0
 
   return (
     <div className={`relative min-h-screen ${t.container}`}>
-      {/* Colorful background blobs */}
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div className={`absolute -top-24 -left-24 h-96 w-96 rounded-full bg-gradient-to-br ${t.from} ${t.via} ${t.to} blur-3xl opacity-40`} />
         <div className={`absolute -bottom-24 -right-24 h-[28rem] w-[28rem] rounded-full bg-gradient-to-br ${t.from} ${t.via} ${t.to} blur-3xl opacity-35`} />
       </div>
-      {/* Top app nav */}
+
       <div className={`w-full ${t.nav.bar} px-4 py-2 rounded-b-2xl shadow` }>
-        <div className="mx-auto max-w-5xl h-10 flex items-center gap-6">
+        <div className="mx-auto max-w-6xl h-10 flex items-center gap-6">
           <nav className="flex items-center gap-6 text-sm">
-            <div className="relative">
-              <button onClick={()=>setActiveTab("Dashboard")} className={`relative pb-2 ${activeTab==="Dashboard" ? t.nav.active : t.nav.inactive}`}>Dashboard</button>
-              {activeTab==="Dashboard" && (<span className={`absolute left-1/2 -translate-x-1/2 bottom-0 h-0.5 w-12 rounded-full ${t.nav.underline}`}></span>)}
-            </div>
-            <div className="relative">
-              <button onClick={()=>setActiveTab("History")} className={`relative pb-2 ${activeTab==="History" ? t.nav.active : t.nav.inactive}`}>History</button>
-              {activeTab==="History" && (<span className={`absolute left-1/2 -translate-x-1/2 bottom-0 h-0.5 w-12 rounded-full ${t.nav.underline}`}></span>)}
-            </div>
-            <div className="relative">
-              <button onClick={()=>setActiveTab("Rewriter")} className={`relative pb-2 ${activeTab==="Rewriter" ? t.nav.active : t.nav.inactive}`}>Rewriter</button>
-              {activeTab==="Rewriter" && (<span className={`absolute left-1/2 -translate-x-1/2 bottom-0 h-0.5 w-12 rounded-full ${t.nav.underline}`}></span>)}
-            </div>
+            {["Dashboard", "History", "Rewriter"].map(name => (
+              <div key={name} className="relative">
+                <button onClick={()=>setActiveTab(name)} className={`relative pb-2 ${activeTab===name ? t.nav.active : t.nav.inactive}`}>{name}</button>
+                {activeTab===name && (<span className={`absolute left-1/2 -translate-x-1/2 bottom-0 h-0.5 w-12 rounded-full ${t.nav.underline}`}></span>)}
+              </div>
+            ))}
           </nav>
           <div className="ml-auto flex items-center gap-3 relative">
-          <select value={palette} onChange={(e)=>setPalette(e.target.value)} className={`px-2 py-1 rounded-md text-xs ${t.nav.select}`}>
+            <select value={palette} onChange={(e)=>setPalette(e.target.value)} className={`px-2 py-1 rounded-md text-xs ${t.nav.select}`}>
                <option value="Honeydew">Honeydew</option>
                <option value="Dark">Dark</option>
                <option value="SoftTech">SoftTech</option>
-          </select>
-            <button onClick={()=>setShowProfile(v=>!v)} className={`h-8 w-8 rounded-full ${t.nav.avatarBg} grid place-items-center text-[#0B1220] shadow-sm focus:outline-none`} title="Profile">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#0B1220" className="h-5 w-5">
+            </select>
+            <button onClick={()=>setShowProfile(v=>!v)} className={`h-8 w-8 rounded-full ${t.nav.avatarBg} grid place-items-center text-slate-800 shadow-sm focus:outline-none`} title="Profile">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="h-5 w-5">
                 <circle cx="12" cy="8" r="3.2" strokeWidth="1.6" />
                 <path d="M4.5 19c1.8-3.2 4.7-5 7.5-5s5.7 1.8 7.5 5" strokeWidth="1.6" />
               </svg>
             </button>
             {showProfile && (
-              <div className={`absolute right-0 top-10 w-56 rounded-lg border ${t.card} shadow-xl`}> 
+              <div className={`absolute right-0 top-10 w-56 rounded-lg border ${t.card} shadow-xl z-50`}> 
                 <div className="p-3 flex items-center gap-3 border-b border-slate-600/30">
-                  <div className={`h-8 w-8 rounded-full ${t.nav.avatarBg} grid place-items-center text-[#0B1220]`}>A</div>
+                  <div className={`h-8 w-8 rounded-full ${t.nav.avatarBg} grid place-items-center text-slate-900`}>A</div>
                   <div className="text-xs">
-                    <div className="font-semibold">Alex Johnson</div>
-                    <div className={`${t.helper}`}>alex@example.com</div>
+                    <div className="font-semibold">{role || "No Role Set"}</div>
+                    <div className={`${t.helper}`}>{industry || "No Industry"}</div>
                   </div>
                 </div>
                 <div className="p-2 text-sm">
-                  <button onClick={()=>{ setShowSettings(true); setShowProfile(false) }} className={`w-full text-left px-3 py-2 rounded-md hover:brightness-110`}>Settings</button>
-                  <button onClick={()=>{ try { localStorage.removeItem("clearmail_history"); window.dispatchEvent(new Event("clearmail_history_updated")) } catch {}; setShowProfile(false) }} className={`w-full text-left px-3 py-2 rounded-md hover:brightness-110`}>Clear history</button>
-                  <button onClick={()=>setShowProfile(false)} className={`w-full text-left px-3 py-2 rounded-md hover:brightness-110`}>Sign out</button>
+                  <button onClick={()=>{ setShowSettings(true); setShowProfile(false) }} className="w-full text-left px-3 py-2 rounded-md hover:brightness-110">Settings</button>
+                  <button onClick={()=>{ try { localStorage.removeItem("clearmail_history"); window.dispatchEvent(new Event("clearmail_history_updated")) } catch {}; setShowProfile(false) }} className="w-full text-left px-3 py-2 rounded-md hover:brightness-110">Clear history</button>
                 </div>
               </div>
             )}
@@ -255,135 +283,192 @@ function App() {
       </div>
 
       <header className={`sticky top-0 z-10 backdrop-blur border-b ${t.header}`}>
-        <div className="mx-auto max-w-5xl px-4 py-4 flex items-center justify-between">
+        <div className="mx-auto max-w-6xl px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className={`h-9 w-9 rounded-lg bg-gradient-to-br ${t.button} grid place-items-center shadow-md`}>
-              <Logo className="h-5 w-5" />
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" className="h-5 w-5">
+                <path d="M20 4c-6 0-10 4-10 10v6l4-4c6 0 10-4 10-10" strokeWidth="1.6" />
+              </svg>
             </div>
-            <h1 className="text-xl font-semibold tracking-tight">ClearMail</h1>
-          </div>
-          <div className="flex items-center gap-3">
-            <p className={`hidden sm:block text-sm ${t.helper}`}>AI Email Rewriter</p>
-            <button
-              onClick={() => setShowSettings(true)}
-              className="px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-sm"
-            >Settings</button>
+            <h1 className="text-xl font-semibold tracking-tight">MailMind AI</h1>
           </div>
         </div>
       </header>
 
-      {/* Dashboard */}
       {activeTab === "Dashboard" && (
-        <main className="mx-auto max-w-5xl px-4 py-8 space-y-6">
+        <main className="mx-auto max-w-6xl px-4 py-8 space-y-6">
           <h2 className={`text-lg font-semibold ${t.label}`}>Dashboard</h2>
           <DashboardView styles={t} />
         </main>
       )}
 
-      {/* History */}
       {activeTab === "History" && (
-        <main className="mx-auto max-w-5xl px-4 py-8 space-y-6">
+        <main className="mx-auto max-w-6xl px-4 py-8 space-y-6">
           <h2 className={`text-lg font-semibold ${t.label}`}>History</h2>
           <HistoryView styles={t} />
         </main>
       )}
 
-      {/* Rewriter */}
       {activeTab === "Rewriter" && (
-      <main className="mx-auto max-w-5xl px-4 py-8 grid lg:grid-cols-2 gap-6">
-        <section className="space-y-3">
-          <label className={`block text-sm font-medium ${t.label}`}>Your email</label>
-          <textarea
-            value={emailText}
-            onChange={(e) => setEmailText(e.target.value)}
-            placeholder="Paste or type your email here..."
-            className={`w-full h-80 p-4 rounded-xl border ${t.input} shadow-inner focus:outline-none focus:ring-2 ${t.ringStrong} backdrop-blur-sm resize-none`}
-          />
-
-          <div className="flex items-center gap-3">
-            <div className="space-y-1">
-              <label className={`block text-sm font-medium ${t.label}`}>Tone</label>
-              <select
-                value={tone}
-                onChange={(e) => setTone(e.target.value)}
-                className={`px-3 py-2 rounded-md border ${t.select} shadow-sm focus:outline-none focus:ring-2 ${t.ring}`}
-              >
-                {tones.map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
-            </div>
-
-            <button
-              onClick={handleRewrite}
-              disabled={isDisabled}
-              className={`ml-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-md font-medium text-white bg-gradient-to-r ${t.button} hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 ${t.ringStrong}`}
-            >
-              {isLoading ? (
-                <>
-                  <span className="h-4 w-4 inline-block animate-spin rounded-full border-2 border-white border-r-transparent" />
-                  Rewriting...
-                </>
-              ) : (
-                <>Rewrite</>
-              )}
-            </button>
+      <main className="mx-auto max-w-6xl px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        {/* Left pane: Inputs */}
+        <section className="space-y-4 lg:col-span-4 flex flex-col">
+          <div className="space-y-1">
+            <label className={`block text-xs font-semibold uppercase tracking-wider ${t.helper}`}>Original Draft</label>
+            <textarea
+              value={emailText}
+              onChange={(e) => setEmailText(e.target.value)}
+              placeholder="Paste or type your draft here..."
+              className={`w-full h-48 p-3 text-sm rounded-xl border ${t.input} shadow-inner focus:outline-none focus:ring-2 ${t.ringStrong} resize-none`}
+            />
           </div>
 
-          {error && (
-            <div className={`text-sm rounded-md px-3 py-2 border ${t.error}`}>{error}</div>
-          )}
+          <div className="space-y-1">
+            <label className={`block text-xs font-semibold uppercase tracking-wider ${t.helper}`}>Recipient Context (Optional)</label>
+            <input
+              type="text"
+              value={recipient}
+              onChange={(e) => setRecipient(e.target.value)}
+              placeholder="e.g. Hiring Manager, CEO, Angry Customer"
+              className={`w-full p-2 text-sm rounded-lg border ${t.input} shadow-sm focus:outline-none focus:ring-2 ${t.ringStrong}`}
+            />
+          </div>
+
+          <div className="space-y-2 flex-grow">
+            <label className={`block text-xs font-semibold uppercase tracking-wider ${t.helper}`}>Select Tone</label>
+            <div className="flex flex-wrap gap-2">
+              {TONES.map(tOption => (
+                <button
+                  key={tOption}
+                  onClick={() => setTone(tOption)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-full border transition-all ${
+                    tone === tOption 
+                    ? `bg-gradient-to-r ${t.button} text-white border-transparent shadow` 
+                    : `${t.card} hover:brightness-110`
+                  }`}
+                >
+                  {tOption}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            onClick={handleRewrite}
+            disabled={isDisabled}
+            className={`w-full inline-flex justify-center items-center gap-2 px-5 py-3 rounded-xl font-semibold text-white bg-gradient-to-r ${t.button} hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed shadow-md`}
+          >
+            {isLoading ? "Rewriting..." : "Rewrite Email"}
+          </button>
+          
+          {error && <div className={`text-sm rounded-md px-3 py-2 border ${t.error}`}>{error}</div>}
         </section>
 
-        <section className="space-y-3">
-          <label className={`block text-sm font-medium ${t.label}`}>Improved version</label>
-          <div className={`h-80 p-4 rounded-xl border ${t.card} shadow-inner overflow-auto whitespace-pre-wrap backdrop-blur-sm`}>
-            {output || <span className="text-slate-400">Your rewritten email will appear here.</span>}
-          </div>
-          {output && (
-            <div className="flex gap-2">
+        {/* Middle pane: Rewrite Output */}
+        <section className="space-y-2 lg:col-span-5 flex flex-col">
+          <div className="flex items-center justify-between">
+            <label className={`block text-xs font-semibold uppercase tracking-wider ${t.helper}`}>Rewritten Email</label>
+            {output && (
               <button
                 onClick={() => navigator.clipboard.writeText(output)}
-                className={`px-3 py-2 rounded-md border ${t.card} hover:brightness-110 shadow-sm`}
-              >Copy</button>
-              <button
-                onClick={() => setOutput("")}
-                className={`px-3 py-2 rounded-md border ${t.card} hover:brightness-110 shadow-sm`}
-              >Clear</button>
-            </div>
+                className={`text-xs font-medium px-2 py-1 rounded bg-gradient-to-r ${t.button} text-white shadow-sm hover:brightness-110`}
+              >Copy Text</button>
+            )}
+          </div>
+          <div className={`flex-1 min-h-[300px] p-4 rounded-xl border ${t.card} shadow-inner overflow-auto whitespace-pre-wrap text-sm leading-relaxed backdrop-blur-sm relative`}>
+             {!output && !isLoading && <span className="opacity-50 italic">Your intelligence-enhanced rewrite will stream here...</span>}
+             {output}
+             {isLoading && <span className="ml-1 inline-block w-2 h-4 bg-current animate-pulse opacity-50"></span>}
+          </div>
+        </section>
+
+        {/* Right pane: Analysis Sidebar */}
+        <section className="space-y-4 lg:col-span-3 flex flex-col">
+          {scores ? (
+            <>
+              {/* Intent Badge */}
+              <div className={`p-4 rounded-xl border ${t.card} shadow-sm space-y-2`}>
+                <label className={`block text-xs font-semibold uppercase tracking-wider ${t.helper}`}>Detected Intent</label>
+                <div className="inline-block px-3 py-1 rounded border border-[#38BDF8] bg-opacity-10 text-sm font-semibold tracking-wide">
+                  {intent || "General"}
+                </div>
+              </div>
+
+              {/* Subject Lines */}
+              {subjects && subjects.length > 0 && (
+                <div className={`p-4 rounded-xl border ${t.card} shadow-sm space-y-3`}>
+                  <label className={`block text-xs font-semibold uppercase tracking-wider ${t.helper}`}>Subject Lines</label>
+                  <ul className="space-y-2">
+                    {subjects.map((sub, i) => (
+                      <li key={i} onClick={() => navigator.clipboard.writeText(sub)} className="text-sm p-2 rounded-lg border border-slate-500/30 hover:bg-slate-500/10 cursor-pointer text-xs">
+                        {sub}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Scorecard */}
+              <div className={`p-4 rounded-xl border ${t.card} shadow-sm space-y-4`}>
+                <label className={`block text-xs font-semibold uppercase tracking-wider ${t.helper}`}>AI Quality Scorecard</label>
+                {Object.entries(scores).map(([key, maxVal]) => {
+                  // Ensure maximum is 10
+                  const score = typeof maxVal === 'number' ? Math.min(Math.max(maxVal, 0), 10) : 0
+                  const perc = (score / 10) * 100
+                  return (
+                    <div key={key} className="space-y-1">
+                      <div className="flex justify-between text-xs font-medium">
+                        <span className="capitalize">{key}</span>
+                        <span>{score}/10</span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-slate-700/30 overflow-hidden">
+                         <div className={`h-full bg-gradient-to-r ${t.button}`} style={{ width: `${perc}%` }}></div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          ) : (
+             <div className={`h-full grid place-items-center rounded-xl p-6 border border-dashed border-slate-500/30 text-center`}>
+               <span className={`text-sm ${t.helper}`}>Awaiting analysis metrics...</span>
+             </div>
           )}
         </section>
+
       </main>
       )}
 
-      <footer className="mx-auto max-w-5xl px-4 pb-8 text-center text-xs text-slate-500">
-        Built with React, Tailwind, and AI
-      </footer>
-
       {showSettings && (
-        <div className="fixed inset-0 z-20 grid place-items-center bg-black/40 p-4" onClick={() => setShowSettings(false)}>
-          <div className="w-full max-w-lg rounded-xl border border-slate-700 bg-[#0B1220] text-slate-100 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <div className="p-4 border-b border-slate-700 flex items-center justify-between">
-              <h2 className="text-sm font-semibold">Settings</h2>
-              <button className="text-slate-400 hover:text-slate-200" onClick={() => setShowSettings(false)}>✕</button>
-            </div>
-            <div className="p-4 space-y-4">
-              <label className="block text-sm font-medium text-slate-200">API base URL</label>
-              <input
-                value={apiBase}
-                onChange={(e) => setApiBase(e.target.value)}
-                placeholder="e.g. http://localhost:5175"
-                className={`w-full px-3 py-2 rounded-md border border-slate-700 bg-[#0B1220] text-slate-100 shadow-sm focus:outline-none focus:ring-2 ${t.ring}`}
-              />
-              <p className="text-xs text-slate-500">Your requests will be sent to [API base]/api/rewrite</p>
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" onClick={() => setShowSettings(false)}>
+          <div className={`w-full max-w-md rounded-xl border ${t.card} p-6 shadow-2xl`} onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-bold mb-4">Workspace Settings</h2>
+            
+            <div className="space-y-4 mb-6">
+              <div>
+                <label className="block text-xs font-semibold uppercase mb-1">API Base URL</label>
+                <input value={apiBase} onChange={(e) => setApiBase(e.target.value)} placeholder="http://localhost:5175" className={`w-full px-3 py-2 text-sm rounded border ${t.input}`} />
+              </div>
+              
+              <div>
+                <label className="block text-xs font-semibold uppercase mb-1">Your Role / Job Title</label>
+                <input value={role} onChange={(e) => setRole(e.target.value)} placeholder="e.g. Senior Developer" className={`w-full px-3 py-2 text-sm rounded border ${t.input}`} />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase mb-1">Your Industry</label>
+                <input value={industry} onChange={(e) => setIndustry(e.target.value)} placeholder="e.g. Technology" className={`w-full px-3 py-2 text-sm rounded border ${t.input}`} />
+              </div>
 
               <div className="flex items-center gap-2 pt-2">
-                <input id="demoMode" type="checkbox" className="h-4 w-4" checked={demoMode} onChange={(e) => setDemoMode(e.target.checked)} />
-                <label htmlFor="demoMode" className="text-sm text-slate-200">Enable Demo mode (rewrite locally without backend)</label>
+                <input id="demoMode" type="checkbox" checked={demoMode} onChange={(e) => setDemoMode(e.target.checked)} className="h-4 w-4" />
+                <label htmlFor="demoMode" className="text-sm">Enable Demo mode (bypass backend API)</label>
               </div>
             </div>
-            <div className="p-4 border-t border-slate-700 flex justify-end">
-              <button className="px-3 py-2 rounded-md border border-slate-700 bg-[#0B1220] hover:bg-[#111827] text-slate-100 shadow-sm" onClick={() => setShowSettings(false)}>Close</button>
+
+            <div className="flex justify-end gap-3">
+              <button className={`px-4 py-2 text-sm rounded border bg-transparent hover:brightness-110`} onClick={() => setShowSettings(false)}>Close</button>
             </div>
           </div>
         </div>
@@ -394,49 +479,43 @@ function App() {
 
 function useHistoryData() {
   const [items, setItems] = useState([])
+  function load() {
+    try { setItems(JSON.parse(localStorage.getItem("clearmail_history") || "[]")) } catch {}
+  }
   useEffect(() => {
-    try {
-      const data = JSON.parse(localStorage.getItem("clearmail_history") || "[]")
-      setItems(data)
-    } catch { setItems([]) }
-    const onUpdate = () => {
-      try {
-        const data = JSON.parse(localStorage.getItem("clearmail_history") || "[]")
-        setItems(data)
-      } catch {}
-    }
-    window.addEventListener("clearmail_history_updated", onUpdate)
-    return () => window.removeEventListener("clearmail_history_updated", onUpdate)
+    load()
+    window.addEventListener("clearmail_history_updated", load)
+    return () => window.removeEventListener("clearmail_history_updated", load)
   }, [])
-  return { items, refresh: () => {
-    try { const data = JSON.parse(localStorage.getItem("clearmail_history") || "[]"); setItems(data) } catch {}
-  } }
+  return { items, refresh: load }
 }
 
 function DashboardView({ styles }) {
   const { items } = useHistoryData()
   const total = items.length
   const byTone = items.reduce((acc, it) => { acc[it.tone] = (acc[it.tone]||0)+1; return acc }, {})
-  const avgDelta = items.length ? Math.round(items.reduce((s,it)=> s + (it.output.length - it.input.length),0)/items.length) : 0
+  const avgDelta = items.length ? Math.round(items.reduce((s,it)=> s + ((it.output?.length||0) - (it.input?.length||0)),0)/items.length) : 0
+  const avgScore = items.filter(it => it.scores).length ? (items.filter(i=>i.scores).reduce((s,it) => s + (it.scores?.professionalism||0), 0) / items.filter(i => i.scores).length).toFixed(1) : "—"
   const lastFive = items.slice(0,5)
 
   return (
     <div className="space-y-6">
-      <div className="grid sm:grid-cols-3 gap-4">
-        <StatCard title="Total rewrites" value={total} styles={styles} />
-        <StatCard title="Avg length change" value={(avgDelta>=0? "+":"") + avgDelta + " chars"} styles={styles} />
-        <StatCard title="Most used tone" value={Object.entries(byTone).sort((a,b)=>b[1]-a[1])[0]?.[0] || "—"} styles={styles} />
+      <div className="grid sm:grid-cols-4 gap-4">
+        <StatCard title="Total Rewrites" value={total} styles={styles} />
+        <StatCard title="Avg Length Change" value={(avgDelta>=0? "+":"") + avgDelta + " chars"} styles={styles} />
+        <StatCard title="Top Tone" value={Object.entries(byTone).sort((a,b)=>b[1]-a[1])[0]?.[0] || "—"} styles={styles} />
+        <StatCard title="Avg Professionalism" value={avgScore} styles={styles} />
       </div>
       <div className={`rounded-xl border p-4 ${styles.card}`}>
-        <h3 className="text-sm font-semibold mb-3">Recent</h3>
+        <h3 className="text-sm font-semibold mb-3">Recent Rewrites</h3>
         {lastFive.length === 0 ? (
-          <p className={"text-sm "+styles.helper}>No items yet. Try a rewrite.</p>
+          <p className={"text-sm "+styles.helper}>No items yet. Give the Rewriter a try.</p>
         ) : (
           <ul className="space-y-3">
             {lastFive.map(it => (
-              <li key={it.id} className="text-sm">
-                <span className="opacity-70 mr-2">[{it.tone}]</span>
-                <span className="opacity-90">{it.output.slice(0,80)}{it.output.length>80?"…":""}</span>
+              <li key={it.id} className="text-sm bg-black/5 p-3 rounded-lg border border-slate-500/10">
+                <div className="font-semibold text-xs opacity-70 mb-1">[{it.tone}]</div>
+                <div className="opacity-90">{it.output?.slice(0,100)}{it.output?.length>100?"…":""}</div>
               </li>
             ))}
           </ul>
@@ -450,33 +529,31 @@ function HistoryView({ styles }) {
   const { items, refresh } = useHistoryData()
   return (
     <div className={`rounded-xl border p-4 ${styles.card}`}>
-      <div className="flex items-center gap-3 mb-3">
-        <button onClick={refresh} className={`px-3 py-1.5 rounded-md text-white bg-gradient-to-r ${styles.button}`}>Refresh</button>
-        <span className={styles.helper+" text-xs"}>{items.length} total</span>
+      <div className="flex items-center gap-3 mb-4">
+        <button onClick={refresh} className={`px-4 py-1.5 text-sm font-medium rounded text-white bg-gradient-to-r ${styles.button}`}>Refresh</button>
+        <span className={styles.helper+" text-xs font-semibold uppercase tracking-wider"}>{items.length} records</span>
       </div>
       {items.length===0 ? (
-        <p className={"text-sm "+styles.helper}>No history yet.</p>
+        <p className={"text-sm "+styles.helper}>No history recorded yet.</p>
       ) : (
-        <ul className="space-y-4">
+        <ul className="space-y-6">
           {items.map(it => (
-            <li key={it.id} className="space-y-2">
-              <div className="flex items-center gap-2 text-xs opacity-70">
+            <li key={it.id} className="space-y-3 border-b border-slate-500/20 pb-6">
+              <div className="flex items-center gap-3 text-xs opacity-70">
                 <span>{new Date(it.createdAt).toLocaleString()}</span>
                 <span>•</span>
-                <span>{it.tone}</span>
+                <span className="font-semibold px-2 py-0.5 rounded border border-current">{it.tone}</span>
+                {it.scores && <span className="text-emerald-400 font-semibold border border-current px-2 rounded">Clarity +{it.scores.clarity}</span>}
               </div>
-              <div className="grid md:grid-cols-2 gap-3">
+              <div className="grid md:grid-cols-2 gap-4">
                 <div className={`rounded-lg border p-3 ${styles.card}`}>
-                  <div className="text-xs opacity-70 mb-1">Original</div>
+                  <div className="text-xs font-bold uppercase tracking-widest opacity-50 mb-2">Original</div>
                   <div className="whitespace-pre-wrap text-sm opacity-90">{it.input}</div>
                 </div>
                 <div className={`rounded-lg border p-3 ${styles.card}`}>
-                  <div className="text-xs opacity-70 mb-1">Rewritten</div>
+                  <div className="text-xs font-bold uppercase tracking-widest opacity-50 mb-2">MailMind AI Output</div>
                   <div className="whitespace-pre-wrap text-sm opacity-90">{it.output}</div>
                 </div>
-              </div>
-              <div className="flex gap-2">
-                <button onClick={()=>navigator.clipboard.writeText(it.output)} className={`px-3 py-1.5 rounded-md text-white bg-gradient-to-r ${styles.button}`}>Copy</button>
               </div>
             </li>
           ))}
@@ -488,9 +565,9 @@ function HistoryView({ styles }) {
 
 function StatCard({ title, value, styles }) {
   return (
-    <div className={`rounded-xl border p-4 ${styles.card}`}>
-      <div className="text-xs opacity-70 mb-1">{title}</div>
-      <div className="text-2xl font-semibold">{value}</div>
+    <div className={`rounded-xl border p-4 shadow-sm ${styles.card}`}>
+      <div className="text-xs uppercase tracking-wider font-semibold opacity-60 mb-2">{title}</div>
+      <div className="text-2xl font-bold">{value}</div>
     </div>
   )
 }
